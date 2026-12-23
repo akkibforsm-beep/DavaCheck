@@ -3,6 +3,12 @@ import os
 from datetime import date, timedelta
 
 import streamlit as st
+try:
+    import plotly.graph_objects as go
+    PLOTLY_AVAILABLE = True
+except ModuleNotFoundError:
+    go = None
+    PLOTLY_AVAILABLE = False
 
 
 st.set_page_config(page_title="DavaCheck", page_icon="💊", layout="wide")
@@ -97,11 +103,11 @@ def expiry_checker():
 
 
 def report_form():
-    st.subheader("🚩 Fake Medicine Report")
+    st.subheader("🚩 Report Form / रिपोर्ट फॉर्म")
     st.caption("नकली दवा का शक हो तो details भेजें।")
     with st.form("report_form", clear_on_submit=True):
-        medicine = st.text_input("Medicine Name / दवा का नाम")
-        shop = st.text_input("Medical Shop Name / मेडिकल शॉप")
+        medicine = st.text_input("Medicine / दवा")
+        shop = st.text_input("Shop / दुकान")
         city = st.text_input("City / शहर")
         submitted = st.form_submit_button("Report Submit करें", type="primary")
     if submitted:
@@ -121,9 +127,11 @@ st.markdown("""<style>
 .main { background: #f8fbff; }
 [data-testid="stMetricValue"] { color: #0f766e; }
 .block-container { padding-top: 2rem; }
+.hero { background: linear-gradient(135deg, #0f766e, #2563eb); color: white; padding: 1.4rem 1.6rem; border-radius: 18px; margin-bottom: 1.4rem; box-shadow: 0 8px 24px rgba(15, 118, 110, .18); }
+.hero-title { font-size: 2.2rem; font-weight: 800; }
+.hero-subtitle { font-size: 1rem; opacity: .94; margin-top: .25rem; }
 </style>""", unsafe_allow_html=True)
-st.title("💊 DavaCheck")
-st.caption("सही दवा चुनें, पैसे बचाएँ — Simple medicine price checker")
+st.markdown("<div class='hero'><div class='hero-title'>💊 DavaCheck</div><div class='hero-subtitle'>सही दवा चुनें, पैसे बचाएँ — Smart medicine price checker</div></div>", unsafe_allow_html=True)
 
 rows, headers = load_medicines()
 if not rows:
@@ -160,7 +168,7 @@ for item in items:
     if matches_search and matches_category:
         filtered.append(item)
 
-st.subheader("🏆 Top 5 Money Saving Medicines")
+st.subheader("🏆 Top 5 Money Saving Medicines / सबसे ज्यादा बचत")
 top = sorted(items, key=lambda item: item["saving"], reverse=True)[:5]
 if not top or top[0]["saving"] <= 0:
     st.info("Saving comparison के लिए Brand Price और Generic Price columns चाहिए।")
@@ -173,8 +181,37 @@ else:
             if item["saving_pct"] is not None:
                 st.caption(f"{item['saving_pct']:.1f}% बचत")
 
+st.subheader("📊 Brand vs Generic Price / कीमत की तुलना")
+chart_items = [item for item in (filtered or items) if item["brand"] is not None and item["generic"] is not None][:10]
+if chart_items and PLOTLY_AVAILABLE:
+    names = [str(item["row"].get(cols["name"], "Medicine")) for item in chart_items]
+    fig = go.Figure([
+        go.Bar(name="Brand Price / ब्रांड", x=names, y=[item["brand"] for item in chart_items], marker_color="#2563eb"),
+        go.Bar(name="Generic Price / जेनेरिक", x=names, y=[item["generic"] for item in chart_items], marker_color="#14b8a6"),
+    ])
+    fig.update_layout(
+        barmode="group",
+        height=360,
+        margin=dict(l=10, r=10, t=20, b=10),
+        xaxis_title="Medicine / दवा",
+        yaxis_title="Price (₹) / कीमत",
+        legend_title="Price Type / प्रकार",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+    )
+    st.plotly_chart(fig, use_container_width=True)
+elif chart_items:
+    st.caption("Plotly installed नहीं है, इसलिए simple chart दिखाया जा रहा है।")
+    chart_data = {
+        "Brand Price / ब्रांड": {str(item["row"].get(cols["name"], "Medicine")): item["brand"] for item in chart_items},
+        "Generic Price / जेनेरिक": {str(item["row"].get(cols["name"], "Medicine")): item["generic"] for item in chart_items},
+    }
+    st.bar_chart(chart_data)
+else:
+    st.info("Price chart दिखाने के लिए Brand Price और Generic Price data चाहिए।")
+
 st.divider()
-st.subheader("🔍 Medicine Details")
+st.subheader("🔍 Medicine Details / दवा की जानकारी")
 if search.strip() and not filtered:
     st.info("Medicine नहीं मिली। Spelling check करें या category बदलें।")
 elif not search.strip():
